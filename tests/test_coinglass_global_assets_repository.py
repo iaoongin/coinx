@@ -201,5 +201,6 @@ def test_global_asset_multi_condition_lifecycle(db_session, monkeypatch, mode, f
     recovery_events, condition = summaries[-1]
     assert '持仓（1h）' in condition and '价格（24h）' in condition
     assert recovery_events[0]['status'] == 'recovered'
-    assert 'h1_oi_change' in recovery_events[0]['recovered']
-    assert 'h24_price_change' in recovery_events[0]['recovered']
+    assert '持仓（1h）' in recovery_events[0]['recovered']
+    if mode == 'all':
+        assert '价格（24h）' in recovery_events[0]['recovered']

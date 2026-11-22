@@ -1425,7 +1425,10 @@ def _format_coinglass_asset_value(metric, value):
 
 
 def _format_coinglass_asset(symbol, row, conditions):
-    fields = ['oi_market_cap_ratio', 'h4_oi_change', 'h24_oi_change', 'price', 'open_interest', 'market_cap']
+    fields = [
+        'oi_market_cap_ratio', 'h4_oi_change', 'h24_oi_change', 'price',
+        'h24_price_change', 'open_interest', 'market_cap',
+    ]
     fields.extend(
         metric for metric in dict.fromkeys(item['metric'] for item in conditions)
         if metric not in fields
@@ -1461,7 +1464,7 @@ def _format_coinglass_recovery_value(metric, value, direction):
 
 
 def _format_coinglass_snapshot(row):
-    fields = ('oi_market_cap_ratio', 'price', 'open_interest', 'market_cap')
+    fields = ('oi_market_cap_ratio', 'price', 'h24_price_change', 'open_interest', 'market_cap')
     return '当前快照：' + ' · '.join(
         f'{COINGLASS_METRIC_LABELS[field]} {_format_coinglass_asset_value(field, row.get(field))}'
         for field in fields
@@ -1513,7 +1516,7 @@ def _format_coinglass_telegram_details(details):
     lines = []
     for line in details.split('\n'):
         label, separator, value = line.partition('：')
-        if separator and label.rstrip(' ') in {'价格', '持仓', '市值'} and label.endswith(' '):
+        if separator and label.rstrip(' ') in {'价格', '价格（24h）', '持仓', '市值'} and label.endswith(' '):
             lines.append(f'<code>{escape(label[:-1])}</code>\u2009<code>：{escape(value)}</code>')
         else:
             lines.append(f'<code>{escape(line)}</code>')

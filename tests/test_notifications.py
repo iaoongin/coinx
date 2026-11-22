@@ -76,8 +76,8 @@ def test_coinglass_summary_includes_current_counts_and_asset_details(db_session,
     rule.name = '起量筛选'
     db_session.commit()
     asset = {'snapshot_time': 1000, 'oi_market_cap_ratio': 1.11, 'h4_oi_change': 268.98,
-             'h24_oi_change': 465.39, 'price': 0.04002, 'open_interest': 20_850_000,
-             'market_cap': 18_850_000}
+             'h24_oi_change': 465.39, 'price': 0.04002, 'h24_price_change': 12.34,
+             'open_interest': 20_850_000, 'market_cap': 18_850_000}
     assets = {'BTC': dict(asset), 'ETH': dict(asset)}
     monkeypatch.setattr(notifications, 'load_latest_global_assets', lambda **kwargs: assets)
 
@@ -93,12 +93,12 @@ def test_coinglass_summary_includes_current_counts_and_asset_details(db_session,
     assert '数据时间：1970-01-01 08:00:01' in body
     assert '新增异常 · 1 个\n1. SHELL' in body
     assert 'SHELL\n持仓/市值  ： 1.11\n持仓（4h） ： +268.98%\n持仓（24h）： +465.39%' in body
-    assert '价格       ： $0.04002\n持仓       ： $20.85M\n市值       ： $18.85M' in body
+    assert '价格       ： $0.04002\n价格（24h）： +12.34%\n持仓       ： $20.85M\n市值       ： $18.85M' in body
     assert '本轮恢复 · 1 个\nETH' in body
     assert '恢复项：持仓（4h）当前 +0.00%' in body
     assert '恢复判据：持仓（4h）已不再满足 ≥ +5.00%' in body
     assert '触发值：持仓（4h） +268.98%' in body
-    assert '当前快照：持仓/市值 1.11 · 价格 $0.04002 · 持仓 $20.85M · 市值 $18.85M' in body
+    assert '当前快照：持仓/市值 1.11 · 价格 $0.04002 · 价格（24h） +12.34% · 持仓 $20.85M · 市值 $18.85M' in body
     assert '筛选条件：持仓/市值 ≥ 0.6 且 持仓（4h） ≥ 5% 且 持仓（24h） ≥ 30%' in body
     assert '本轮：检查 3 · 当前异常 2 · 新触发 1 · 恢复 1' in body
     assert delivery.payload_json['matched'] == 2
@@ -285,6 +285,7 @@ def test_telegram_keeps_aligned_spaces_in_monospace_block(monkeypatch):
     assert '<b>SHELL</b>' in sent[0]['text']
     assert '<code>持仓/市值  ： 1.11</code>\n<code>持仓（4h） ： +268.98%</code>' in sent[0]['text']
     assert '<code>价格      </code>\u2009<code>： --</code>' in sent[0]['text']
+    assert '<code>价格（24h）： --</code>' in sent[0]['text']
     assert '<code>持仓      </code>\u2009<code>： --</code>' in sent[0]['text']
     assert '<code>市值      </code>\u2009<code>： --</code>' in sent[0]['text']
 
