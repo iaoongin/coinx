@@ -1372,3 +1372,6 @@ def test_notification_management_page_renders():
     assert 'market.trade_opportunity.actionable' in body
     assert '最小止损 %' in body
     assert 'max_stop_loss_percent' in body
+    assert '恢复通知' in body
+    assert 'recoveryEnabled' in body
+    assert 'recovery_enabled:form.recoveryEnabled' in body
