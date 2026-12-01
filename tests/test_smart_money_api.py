@@ -79,7 +79,10 @@ def test_smart_money_page_is_registered():
     assert 'sparklinePoints'.encode('utf-8') in response.data
     assert '多空名义比'.encode('utf-8') in response.data
     assert '净名义'.encode('utf-8') in response.data
-    assert '<th>多头名义</th><th>空头名义</th><th>净名义</th>'.encode('utf-8') in response.data
+    assert '<th>多头</th><th>空头</th><th>净名义</th>'.encode('utf-8') in response.data
+    assert 'class="position-metric"'.encode('utf-8') in response.data
+    assert 'class="position-metric-line metric-positive"'.encode('utf-8') in response.data
+    assert 'class="position-metric-line metric-negative"'.encode('utf-8') in response.data
     assert 'formatProfitPercent'.encode('utf-8') in response.data
     assert "(markNumber - averageNumber) / averageNumber * 100".encode('utf-8') in response.data
     assert "(averageNumber - markNumber) / averageNumber * 100".encode('utf-8') in response.data
