@@ -291,7 +291,7 @@ const CoinConfigModal = {
   emits: ['update:tracked', 'close'],
   template: `
     <teleport to="body">
-      <div v-if="visible" class="coin-modal-mask" @click.self="$emit('close')">
+      <div v-if="visible" class="coin-modal-mask">
         <div class="coin-modal" @keydown.escape="$emit('close')" ref="modalRef" role="dialog" aria-modal="true" aria-labelledby="coin-modal-title" tabindex="-1">
           <div class="coin-modal-header">
             <h2 class="coin-modal-title" id="coin-modal-title">币种配置</h2>

@@ -76,8 +76,8 @@
             </div>
             <div v-if="feed.last_error" class="muted" style="color:#ffb4b4;margin-top:6px;">[[ feed.last_error ]]</div>
           </div>
-          <div v-if="showFeedModal" class="modal-backdrop" aria-hidden="true" @click="cancelEdit"></div>
-          <form v-if="showFeedModal" class="feed-modal" role="dialog" aria-modal="true" @submit.prevent="saveFeed">
+          <div v-if="showFeedModal" class="modal-backdrop" aria-hidden="true"></div>
+          <form v-if="showFeedModal" class="feed-modal" role="dialog" aria-modal="true" @submit.prevent="saveFeed" @keydown.esc="cancelEdit">
             <div class="panel-head"><h2>[[ editingId ? '编辑订阅源' : '添加订阅源' ]]</h2><button class="btn" type="button" @click="cancelEdit" :disabled="formBusy">取消</button></div>
             <div class="field"><label for="feed-name">名称</label><input id="feed-name" v-model.trim="form.name" type="text" required maxlength="160" placeholder="例如：某个账号"></div>
             <div class="field"><label for="feed-url">RSS 地址</label><input id="feed-url" v-model.trim="form.url" type="url" required placeholder="https://example.com/feed.xml"></div>

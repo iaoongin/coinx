@@ -101,7 +101,7 @@ NotificationDelivery（发送记录）
 | `key_version` | 加密密钥版本，支持后续轮换 |
 | `created_at` / `updated_at` | 审计时间 |
 
-页面创建或编辑渠道时提交 Apprise URL，服务端校验后使用 Fernet 加密写入 `config_encrypted`。加密主密钥只存在 `.env`，不得写入数据库、日志、发送记录或 API 响应。加密主密钥丢失会导致既有渠道无法解密，必须在部署备份中妥善保存。
+页面创建或编辑渠道时提交 Apprise URL，服务端校验后使用 Fernet 加密写入 `config_encrypted`。加密主密钥只存在 `.env`，不得写入数据库、日志、发送记录或普通 API 响应。已登录用户点击编辑渠道时，可通过专用接口读取当前明文 URL 用于表单回显；渠道列表和普通 CRUD 响应不返回 URL。加密主密钥丢失会导致既有渠道无法解密，必须在部署备份中妥善保存。
 
 ### 4.2 告警规则 `alert_rules`
 
@@ -129,7 +129,7 @@ NotificationDelivery（发送记录）
 
 `market.price_oi_outflow.retest` 使用交易机会快照中各启用交易所按 OI 权重聚合的当前价格、有效阻力、1h 价格变化、OI 和主动买卖量指标。1h 与 4h 结构均从 5m K 线数据库侧聚合最近 30 天；有效阻力取当前价格上方最近的、未被后续高点突破的确认摆动高点，相差不超过 1% 的高点合并为阻力区。做空检测要求当前价格不高于有效阻力且距离不超过配置容差，最近 1h 价格上涨，1h OI 增幅至少 1%，当前 1h 净流出至少占成交额 0.5%，且较上一小时扩大至少 20%。当前未收盘的高周期 K 线只作为原始数据，不直接作为确认前高。聚合后的阻力、OI 和流量任一数据不足时跳过本次观测；全部条件必须同时成立才算命中。
 
-后端必须按 `event_type` 校验参数类型、范围与匹配的 `scope_type`。规则 API 不得传入自由表达式、SQL 片段或渠道密钥；渠道创建/编辑 API 仅允许提交 Apprise URL，且该值不会在后续读取接口中返回。
+后端必须按 `event_type` 校验参数类型、范围与匹配的 `scope_type`。规则 API 不得传入自由表达式、SQL 片段或渠道密钥；渠道创建/编辑 API 仅允许提交 Apprise URL，明文 URL 只通过登录保护的渠道编辑专用接口返回。
 
 ### 4.3 规则渠道关系 `alert_rule_channels`
 
@@ -243,7 +243,7 @@ Webhook 负载固定为：
 - 全球资产恢复详情使用中文指标名，并同时展示当前值、恢复判据、触发值和当前资产快照；多条件规则只列出本次恢复的失配条件。
 - 全球资产消息分别展示数据快照时间和推送时间；汇总行区分当前异常、新触发和本轮恢复数量。
 - 市场类消息必须带“仅为市场数据提示，不构成投资建议”。
-- 禁止在日志、发送记录或前端 API 返回完整 token、URL 查询参数和渠道响应正文。
+- 禁止在日志、发送记录或普通前端 API 响应中返回完整 token、URL 查询参数和渠道响应正文；已登录用户编辑渠道时的专用 URL 读取接口除外。
 
 全球资产规则的恢复消息示例：
 
@@ -289,6 +289,7 @@ NOTIFICATION_ENCRYPTION_KEY=
 | --- | --- | --- |
 | `GET/POST` | `/api/notification-channels` | 查询渠道或创建渠道；创建请求接收 Apprise URL，响应只返回脱敏配置状态 |
 | `PATCH/DELETE` | `/api/notification-channels/<id>` | 编辑渠道、启停或删除渠道；编辑请求可替换 Apprise URL |
+| `GET` | `/api/notification-channels/<id>/url` | 已登录用户打开编辑表单时读取当前 Apprise URL；仅用于回显，不出现在渠道列表响应 |
 | `GET/POST` | `/api/alert-rules` | 查询与新增规则；请求体中的 `channel_ids` 指定已启用渠道 |
 | `PATCH/DELETE` | `/api/alert-rules/<id>` | 更新、启停、渠道选择和删除规则 |
 | `POST` | `/api/notification-channels/<id>/test` | 向单个渠道发送测试消息，不改变任何规则或告警状态 |
@@ -350,8 +351,8 @@ NOTIFICATION_ENCRYPTION_KEY=
 | --- | --- | --- | --- |
 | 单元测试 | 加密、参数校验、事件判定、状态机、消息载荷 | 全部 mock | 覆盖所有触发、恢复、跳过和失败分支 |
 | 仓储测试 | 五张表、唯一约束、关联关系、发送记录 | 测试数据库 | 事务回滚正确，不产生重复状态或孤立关联 |
-| API 契约测试 | 鉴权、CRUD、手动测试、立即评估 | Apprise mock | 不泄露 URL；响应码与 JSON 合同稳定 |
-| 页面测试 | 渠道编辑、规则选渠道、状态与记录展示 | 后端 API mock | 密文和 URL 不出现在 DOM；按钮状态正确 |
+| API 契约测试 | 鉴权、CRUD、手动测试、立即评估和编辑 URL 读取 | Apprise mock | 列表不返回 URL；专用读取接口仅按渠道返回 URL；响应码与 JSON 合同稳定 |
+| 页面测试 | 渠道编辑、URL 回显、规则选渠道、状态与记录展示 | 后端 API mock | 编辑表单能回显 URL，列表不展示 URL；按钮状态正确 |
 | 部署冒烟 | 已配置 Telegram/Webhook 的真实测试发送 | 真实渠道，仅人工 | 每个实际渠道收到一条测试消息，生产规则仍保持禁用 |
 
 自动化测试禁止使用真实 Apprise URL、真实 Bot Token 或公网 Webhook。测试配置使用无效占位 URL，发送器统一替换为 spy/mock。
@@ -378,7 +379,7 @@ NOTIFICATION_ENCRYPTION_KEY=
 新增 `tests/test_notification_api.py`，至少覆盖：
 
 - 未登录访问全部通知 API 返回 401。
-- 创建渠道成功后，`GET /api/notification-channels` 不包含 `config_encrypted`、明文 URL、Token 或 URL 查询参数。
+- 创建渠道成功后，`GET /api/notification-channels` 不包含 `config_encrypted`、明文 URL、Token 或 URL 查询参数；只有登录保护的 `/api/notification-channels/<id>/url` 用于编辑表单回显明文 URL。
 - 失效 Apprise URL、缺少加密主密钥、重复渠道名、删除已被规则引用的渠道均返回明确 4xx。
 - 新建/更新规则只能选择启用渠道；`event_type`、`scope_type` 和参数不匹配时返回 400。
 - `POST /api/notification-channels/<id>/test` 只生成测试发送记录，不新增或修改 `alert_states`。

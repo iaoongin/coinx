@@ -1090,7 +1090,7 @@ def test_job_failure_requires_configured_consecutive_failures(db_session, monkey
     assert 'repair_market_rolling_job  当前：执行成功 · 之前：network' in deliveries[1].payload_json['message']['body']
 
 
-def test_channel_api_never_returns_url_and_rule_can_select_channel(db_session, monkeypatch):
+def test_channel_api_redacts_list_and_reads_edit_url(db_session, monkeypatch):
     configure_notifications(monkeypatch)
     monkeypatch.setattr('coinx.web.routes.api_notifications.get_session', lambda: db_session)
     if not hasattr(werkzeug, '__version__'):
@@ -1107,6 +1107,11 @@ def test_channel_api_never_returns_url_and_rule_can_select_channel(db_session, m
     channel = channel_response.get_json()['data']
     assert channel['configured'] is True
     assert channel['apprise_type'] == 'JSON Webhook'
+    assert 'url' not in channel
+
+    url_response = client.get(f"/api/notification-channels/{channel['id']}/url")
+    assert url_response.status_code == 200
+    assert url_response.get_json()['data']['url'] == 'json://example.test/coinx'
 
     update_response = client.patch(f"/api/notification-channels/{channel['id']}", json={
         'name': 'ops', 'url': 'json://example.test/updated', 'enabled': True,
@@ -1115,6 +1120,8 @@ def test_channel_api_never_returns_url_and_rule_can_select_channel(db_session, m
     assert 'example.test' not in update_response.get_data(as_text=True)
     stored_channel = db_session.get(NotificationChannel, channel['id'])
     assert notifications.decrypt_apprise_url(stored_channel) == 'json://example.test/updated'
+    updated_url_response = client.get(f"/api/notification-channels/{channel['id']}/url")
+    assert updated_url_response.get_json()['data']['url'] == 'json://example.test/updated'
 
     rule_response = client.post('/api/alert-rules', json={
         'name': 'all funding',
@@ -1375,3 +1382,8 @@ def test_notification_management_page_renders():
     assert '恢复通知' in body
     assert 'recoveryEnabled' in body
     assert 'recovery_enabled:form.recoveryEnabled' in body
+    assert '编辑通知渠道' in body
+    assert '更新 URL' not in body
+    assert 'matchAppriseTemplate' in body
+    assert 'const loadChannels' in body
+    assert 'Promise.allSettled' in body

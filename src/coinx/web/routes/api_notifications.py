@@ -153,6 +153,20 @@ def update_notification_channel(channel_id):
         db.close()
 
 
+@api_notifications_bp.route('/api/notification-channels/<int:channel_id>/url', methods=['GET'])
+def get_notification_channel_url(channel_id):
+    db = get_session()
+    try:
+        channel = db.get(NotificationChannel, channel_id)
+        if not channel:
+            return _error('channel not found', 404)
+        return jsonify({'status': 'success', 'data': {'url': decrypt_apprise_url(channel)}})
+    except NotificationConfigError as exc:
+        return _error(str(exc), 500)
+    finally:
+        db.close()
+
+
 @api_notifications_bp.route('/api/notification-channels/<int:channel_id>', methods=['DELETE'])
 def delete_notification_channel(channel_id):
     db = get_session()
