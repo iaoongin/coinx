@@ -1152,21 +1152,30 @@ def _deliver_evaluation_summary(db, rule, checked, events, condition, *, matched
             for event in (*triggered_events, *recovered_events)
             if event.get('snapshot_time') is not None
         }
+        reference_snapshot_time = max(snapshot_times) if snapshot_times else None
         if len(snapshot_times) == 1:
-            snapshot_time_text = format_notification_time(snapshot_times.pop())
+            snapshot_time_text = format_notification_time(reference_snapshot_time)
         elif snapshot_times:
             snapshot_time_text = '多时间快照'
         else:
             snapshot_time_text = '--'
+        delay_warning = (
+            ' ⚠'
+            if reference_snapshot_time is not None
+            and abs(timestamp - reference_snapshot_time) > 5 * 60 * 1000
+            else ''
+        )
         time_section = (
             f'数据时间：{snapshot_time_text}\n'
-            f'推送时间：{format_notification_time(timestamp)}'
+            f'推送时间：{format_notification_time(timestamp)}{delay_warning}'
         )
-        sections = [time_section]
-        html_sections = [escape(time_section)]
+        sections = []
+        html_sections = []
         if triggered:
-            sections.append(f'新增异常 · {len(triggered)} 个\n' + '\n'.join(triggered))
-            html_sections.append(f'新增异常 · {len(triggered)} 个')
+            symbols = '、'.join(event['symbol'] for event in triggered_events)
+            sections.append(f'异常币种：{symbols}')
+            html_sections.append(f'异常币种：{escape(symbols)}')
+            sections.append('\n'.join(triggered))
         for index, event in enumerate(triggered_events, start=1):
             symbol, separator, details = event['triggered'].partition('\n')
             details = _format_coinglass_telegram_details(details)
@@ -1191,6 +1200,8 @@ def _deliver_evaluation_summary(db, rule, checked, events, condition, *, matched
             f' · 新触发 {len(triggered)} · 恢复 {recovered_count if recovered_count is not None else len(recovered)}'
         )
         html_sections.extend([escape(condition), escape(sections[-1])])
+        sections.append(time_section)
+        html_sections.append(escape(time_section))
         html_body = '\n\n'.join(html_sections)
     elif is_trade_opportunity:
         if triggered and not recovered:
