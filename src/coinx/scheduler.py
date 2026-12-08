@@ -44,6 +44,8 @@ from .config import (
     DATABASE_URI,
     COINGLASS_GLOBAL_ASSETS_ENABLED,
     COINGLASS_GLOBAL_ASSETS_INTERVAL,
+    NOTIFICATION_RETRY_ENABLED,
+    NOTIFICATION_RETRY_INTERVAL_SECONDS,
 )
 from .repositories.funding_rate import collect_funding_rates
 from .repositories.smart_money import (
@@ -1141,6 +1143,45 @@ if COINGLASS_GLOBAL_ASSETS_ENABLED:
                 started_at=started_at,
             )
             logger.error('CoinGlass 全球资产采集失败: %s', format_job_error(exc))
+            logger.exception(exc)
+
+
+if NOTIFICATION_RETRY_ENABLED:
+    @scheduled_job(
+        'interval',
+        seconds=NOTIFICATION_RETRY_INTERVAL_SECONDS,
+        id='notification_delivery_retry_job',
+        max_instances=1,
+        coalesce=True,
+        next_run_time=datetime.now(),
+    )
+    def scheduled_retry_notification_deliveries():
+        """Retry failed rule deliveries without re-evaluating alert conditions."""
+        started_at = time.perf_counter()
+        _mark_job_started('notification_delivery_retry_job')
+        try:
+            from .notifications import retry_failed_notification_deliveries
+
+            summary = retry_failed_notification_deliveries()
+            _mark_job_finished(
+                'notification_delivery_retry_job',
+                status=summary.get('status') or 'success',
+                summary=summary,
+                started_at=started_at,
+            )
+            if summary.get('retried'):
+                logger.info(
+                    '通知失败投递补偿完成: retried=%s sent=%s failed=%s',
+                    summary.get('retried'), summary.get('sent'), summary.get('failed'),
+                )
+        except Exception as exc:
+            _mark_job_finished(
+                'notification_delivery_retry_job',
+                status='error',
+                error=exc,
+                started_at=started_at,
+            )
+            logger.error('通知失败投递补偿失败: %s', format_job_error(exc))
             logger.exception(exc)
 
 

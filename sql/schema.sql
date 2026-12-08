@@ -251,13 +251,17 @@ CREATE TABLE IF NOT EXISTS notification_deliveries (
     event_status VARCHAR(20) NOT NULL COMMENT '事件状态，例如 triggered、recovered、test',
     payload_json JSON NOT NULL COMMENT '投递消息内容与上下文',
     delivery_status VARCHAR(20) NOT NULL COMMENT '投递结果：success 或 failed',
+    attempt_count INT NOT NULL DEFAULT 1 COMMENT '已执行的投递尝试次数',
+    retryable BOOLEAN NOT NULL DEFAULT FALSE COMMENT '失败后是否允许补偿重试',
+    next_retry_at BIGINT NULL COMMENT '下次允许重试时间戳（毫秒）',
     response_code INT NULL COMMENT '渠道响应状态码',
     error_message VARCHAR(500) NULL COMMENT '投递失败原因',
     sent_at BIGINT NOT NULL COMMENT '投递尝试时间戳（毫秒）',
     KEY idx_notification_deliveries_rule (rule_id),
     KEY idx_notification_deliveries_channel (channel_id),
     KEY idx_notification_deliveries_event_key (event_key),
-    KEY idx_notification_deliveries_sent_at (sent_at)
+    KEY idx_notification_deliveries_sent_at (sent_at),
+    KEY idx_notification_deliveries_retry (delivery_status, retryable, next_retry_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知发送记录';
 
 CREATE TABLE IF NOT EXISTS alert_evaluation_runs (

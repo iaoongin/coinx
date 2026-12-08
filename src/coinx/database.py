@@ -52,6 +52,7 @@ def init_db():
         tables=tables_for_initialization(Base.metadata),
     )
     _ensure_market_open_interest_columns()
+    _ensure_notification_delivery_columns()
 
 
 def _ensure_market_open_interest_columns(bind=None):
@@ -73,6 +74,51 @@ def _ensure_market_open_interest_columns(bind=None):
             'ADD COLUMN circulating_supply DECIMAL(30, 8) DEFAULT NULL '
             'COMMENT \'流通供应量（Binance/CMC）\' '
             'AFTER sum_open_interest_value'
+        ))
+
+
+def _ensure_notification_delivery_columns(bind=None):
+    """Apply additive retry columns for existing notification tables."""
+    bind = bind or engine
+    if getattr(bind.dialect, 'name', '') != 'mysql':
+        return
+
+    inspector = inspect(bind)
+    if 'notification_deliveries' not in inspector.get_table_names():
+        return
+    columns = {column['name'] for column in inspector.get_columns('notification_deliveries')}
+    additions = [
+        (
+            'attempt_count',
+            "ALTER TABLE notification_deliveries ADD COLUMN attempt_count INT NOT NULL DEFAULT 1 COMMENT '已执行的投递尝试次数' AFTER delivery_status",
+        ),
+        (
+            'retryable',
+            "ALTER TABLE notification_deliveries ADD COLUMN retryable BOOLEAN NOT NULL DEFAULT FALSE COMMENT '失败后是否允许补偿重试' AFTER attempt_count",
+        ),
+        (
+            'next_retry_at',
+            "ALTER TABLE notification_deliveries ADD COLUMN next_retry_at BIGINT NULL COMMENT '下次允许重试时间戳（毫秒）' AFTER retryable",
+        ),
+    ]
+    with bind.begin() as connection:
+        for name, statement in additions:
+            if name not in columns:
+                connection.execute(text(statement))
+        indexes = {index['name'] for index in inspect(bind).get_indexes('notification_deliveries')}
+        if 'idx_notification_deliveries_retry' not in indexes:
+            connection.execute(text(
+                'ALTER TABLE notification_deliveries '
+                'ADD INDEX idx_notification_deliveries_retry '
+                '(delivery_status, retryable, next_retry_at)'
+            ))
+        connection.execute(text(
+            "UPDATE notification_deliveries "
+            "SET attempt_count = COALESCE(attempt_count, 1), "
+            "retryable = CASE WHEN delivery_status = 'failed' THEN TRUE ELSE retryable END, "
+            "next_retry_at = CASE WHEN delivery_status = 'failed' AND retryable = TRUE "
+            "THEN COALESCE(next_retry_at, sent_at) ELSE next_retry_at END "
+            "WHERE delivery_status = 'failed'"
         ))
 
 def get_session():

@@ -169,10 +169,15 @@ NotificationDelivery（发送记录）
 | `event_status` | `triggered` 或 `recovered` |
 | `payload_json` | 已渲染前的业务载荷，不存密钥 |
 | `delivery_status` | `success`、`failed`、`skipped` |
+| `attempt_count` | 已执行的投递尝试次数 |
+| `retryable` | 失败后是否允许补偿重试 |
+| `next_retry_at` | 下一次补偿重试时间 |
 | `response_code` / `error_message` | 投递结果，错误信息需截断与脱敏 |
 | `sent_at` | 发送时间 |
 
-首期不创建独立消息队列。Apprise 发送失败仅记录一次；连续失败由系统规则告警或运维日志发现。第二期再基于此表引入有限次数重试。
+投递失败先进行有限次数的同步重试；仍失败时保留原始消息载荷，由
+`notification_delivery_retry_job` 按 `next_retry_at` 补偿。只有渠道实际成功后才更新
+`alert_states.last_notified_at`。达到最大次数、渠道被禁用或配置错误时停止补偿，并保留失败记录。
 
 ## 5. 规则判定与生命周期
 
@@ -275,6 +280,15 @@ ETH
 NOTIFICATIONS_ENABLED=false
 # 外部请求超时
 NOTIFICATION_TIMEOUT_SECONDS=5
+NOTIFICATION_RETRY_ENABLED=true
+NOTIFICATION_RETRY_INTERVAL_SECONDS=30
+NOTIFICATION_RETRY_MAX_ATTEMPTS=5
+NOTIFICATION_RETRY_IMMEDIATE_ATTEMPTS=3
+NOTIFICATION_RETRY_IMMEDIATE_BACKOFF_SECONDS=2
+NOTIFICATION_RETRY_IMMEDIATE_MAX_BACKOFF_SECONDS=15
+NOTIFICATION_RETRY_BACKOFF_SECONDS=30
+NOTIFICATION_RETRY_MAX_BACKOFF_SECONDS=900
+NOTIFICATION_RETRY_BATCH_SIZE=50
 
 # Fernet URL-safe base64 key，只用于加密通知渠道中的 Apprise URL。
 # 生成方式：Fernet.generate_key()；生产环境应放入部署密钥管理系统。

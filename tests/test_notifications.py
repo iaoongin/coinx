@@ -1173,6 +1173,134 @@ def test_channel_test_api_returns_delivery_error(db_session, monkeypatch):
     assert payload['data']['error_message'] == 'Telegram request timed out'
 
 
+def test_delivery_retries_immediately_before_recording_success(db_session, monkeypatch):
+    configure_notifications(monkeypatch)
+    monkeypatch.setattr(config, 'NOTIFICATION_RETRY_IMMEDIATE_ATTEMPTS', 3)
+    monkeypatch.setattr(config, 'NOTIFICATION_RETRY_MAX_ATTEMPTS', 5)
+    monkeypatch.setattr(notifications.time, 'sleep', lambda *_args: None)
+    channel = create_channel(db_session)
+    rule = create_rule(
+        db_session, channel, notifications.EVENT_FUNDING_RATE, 'all_market',
+        {'threshold': 0.001, 'direction': 'absolute'},
+    )
+    attempts = []
+
+    def send(*_args, **_kwargs):
+        attempts.append(True)
+        if len(attempts) < 3:
+            raise RuntimeError('Telegram request timed out')
+
+    monkeypatch.setattr(notifications, 'send_apprise', send)
+
+    delivery = notifications._delivery(
+        db_session, rule, channel, 'rule:test|subject:BTCUSDT',
+        'triggered', {'event_type': rule.event_type}, '测试', 'BTCUSDT',
+    )
+
+    assert delivery.delivery_status == 'success'
+    assert delivery.attempt_count == 3
+    assert delivery.retryable is False
+    assert delivery.next_retry_at is None
+    assert len(attempts) == 3
+
+
+def test_delivery_retry_can_be_disabled(db_session, monkeypatch):
+    configure_notifications(monkeypatch)
+    monkeypatch.setattr(config, 'NOTIFICATION_RETRY_ENABLED', False)
+    monkeypatch.setattr(config, 'NOTIFICATION_RETRY_IMMEDIATE_ATTEMPTS', 3)
+    channel = create_channel(db_session)
+    attempts = []
+
+    def send(*_args, **_kwargs):
+        attempts.append(True)
+        raise RuntimeError('Telegram request timed out')
+
+    monkeypatch.setattr(notifications, 'send_apprise', send)
+
+    delivery = notifications._delivery(
+        db_session, None, channel, 'channel:test|disabled',
+        'test', {}, '测试', '失败',
+    )
+
+    assert delivery.delivery_status == 'failed'
+    assert delivery.attempt_count == 1
+    assert delivery.retryable is False
+    assert delivery.next_retry_at is None
+    assert len(attempts) == 1
+
+
+def test_retry_failed_delivery_marks_state_notified_after_success(db_session, monkeypatch):
+    configure_notifications(monkeypatch)
+    channel = create_channel(db_session)
+    rule = create_rule(
+        db_session, channel, notifications.EVENT_FUNDING_RATE, 'all_market',
+        {'threshold': 0.001, 'direction': 'absolute'},
+    )
+    state = AlertState(
+        rule_id=rule.id, subject_key='BTCUSDT', dimension_key='absolute',
+        state='triggered', consecutive_matches=1,
+    )
+    db_session.add(state)
+    db_session.flush()
+    db_session.add(NotificationDelivery(
+        rule_id=rule.id, channel_id=channel.id, event_key='rule:test|subject:BTCUSDT',
+        event_status='triggered', payload_json={
+            'message': {'title': '测试', 'body': 'BTCUSDT'},
+            '_delivery_context': {'state_ids': [state.id]},
+        },
+        delivery_status='failed', attempt_count=3, retryable=True,
+        next_retry_at=100, error_message='timeout', sent_at=99,
+    ))
+    db_session.commit()
+
+    result = notifications.retry_failed_notification_deliveries(
+        session=db_session, now=100, limit=10,
+    )
+
+    assert result == {'status': 'success', 'retried': 1, 'sent': 1, 'failed': 0}
+    delivery = db_session.query(NotificationDelivery).one()
+    assert delivery.delivery_status == 'success'
+    assert delivery.attempt_count == 4
+    assert delivery.retryable is False
+    assert delivery.next_retry_at is None
+    db_session.refresh(state)
+    assert state.last_notified_at == 100
+
+
+def test_retry_failed_delivery_stops_at_max_attempts(db_session, monkeypatch):
+    configure_notifications(monkeypatch)
+    monkeypatch.setattr(config, 'NOTIFICATION_RETRY_MAX_ATTEMPTS', 5)
+    channel = create_channel(db_session)
+    rule = create_rule(
+        db_session, channel, notifications.EVENT_FUNDING_RATE, 'all_market',
+        {'threshold': 0.001, 'direction': 'absolute'},
+    )
+    db_session.add(NotificationDelivery(
+        rule_id=rule.id, channel_id=channel.id, event_key='rule:test|max',
+        event_status='triggered', payload_json={
+            'message': {'title': '测试', 'body': 'BTCUSDT'},
+        },
+        delivery_status='failed', attempt_count=4, retryable=True,
+        next_retry_at=100, sent_at=99,
+    ))
+    db_session.commit()
+    monkeypatch.setattr(
+        notifications, 'send_apprise',
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError('timeout')),
+    )
+
+    result = notifications.retry_failed_notification_deliveries(
+        session=db_session, now=100, limit=10,
+    )
+
+    assert result == {'status': 'success', 'retried': 1, 'sent': 0, 'failed': 1}
+    delivery = db_session.query(NotificationDelivery).one()
+    assert delivery.attempt_count == 5
+    assert delivery.delivery_status == 'failed'
+    assert delivery.retryable is False
+    assert delivery.next_retry_at is None
+
+
 def test_rule_parameter_change_resets_states_without_recovery(db_session, monkeypatch):
     configure_notifications(monkeypatch)
     monkeypatch.setattr('coinx.web.routes.api_notifications.get_session', lambda: db_session)

@@ -89,6 +89,7 @@ NOTIFICATIONS_DISABLED_MESSAGE = (
 )
 ACTIVE_EVALUATION_RUN_IDS = set()
 NOTIFICATION_TIME_ZONE = ZoneInfo('Asia/Shanghai')
+NOTIFICATION_RETRYABLE_STATUS = 'failed'
 APPRISE_TARGET_TYPES = {
     'bark': 'Bark',
     'barks': 'Bark',
@@ -862,6 +863,41 @@ def send_apprise(url, title, body, body_format=None):
     return True
 
 
+def _is_retryable_delivery_error(error):
+    if isinstance(error, NotificationConfigError):
+        return False
+    return 'apprise is not installed' not in str(error).lower()
+
+
+def _retry_delay_seconds(attempt_count):
+    base = max(int(getattr(config, 'NOTIFICATION_RETRY_BACKOFF_SECONDS', 30)), 1)
+    maximum = max(int(getattr(config, 'NOTIFICATION_RETRY_MAX_BACKOFF_SECONDS', 900)), base)
+    return min(base * (2 ** max(attempt_count - 1, 0)), maximum)
+
+
+def _immediate_retry_delay_seconds(attempt_count):
+    base = max(int(getattr(config, 'NOTIFICATION_RETRY_IMMEDIATE_BACKOFF_SECONDS', 2)), 1)
+    maximum = max(
+        int(getattr(config, 'NOTIFICATION_RETRY_IMMEDIATE_MAX_BACKOFF_SECONDS', 15)),
+        base,
+    )
+    return min(base * (2 ** max(attempt_count - 1, 0)), maximum)
+
+
+def _send_delivery_payload(channel, payload):
+    message = payload.get('message') or {}
+    title = message.get('title') or 'CoinX 通知'
+    body = message.get('body') or ''
+    body_html = message.get('body_html')
+    if body_html is not None and apprise_target_type(channel) == 'Telegram':
+        send_apprise(
+            decrypt_apprise_url(channel), title,
+            format_channel_body(channel, body_html), body_format='html',
+        )
+    else:
+        send_apprise(decrypt_apprise_url(channel), title, body)
+
+
 def _delivery(db, rule, channel, event_key, event_status, payload, title, body, include_time=True, html_body=None):
     timestamp = now_ms()
     body_with_time = f'{body}\n\n时间：{format_notification_time(timestamp)}' if include_time else body
@@ -869,36 +905,134 @@ def _delivery(db, rule, channel, event_key, event_status, payload, title, body, 
     payload = dict(payload or {})
     # Keep the exact rendered content so delivery history can be audited later.
     payload['message'] = {'title': title, 'body': body_with_time}
-    try:
-        if html_body is not None and apprise_target_type(channel) == 'Telegram':
-            formatted_html = format_channel_body(channel, html_body)
-            payload['message']['body_html'] = formatted_html
-            send_apprise(decrypt_apprise_url(channel), title, formatted_html, body_format='html')
-        else:
-            send_apprise(decrypt_apprise_url(channel), title, body_with_time)
-        delivery = NotificationDelivery(
-            rule_id=rule.id if rule else None,
-            channel_id=channel.id,
-            event_key=event_key,
-            event_status=event_status,
-            payload_json=payload,
-            delivery_status='success',
-            sent_at=timestamp,
-        )
-    except Exception as exc:  # A notification must never abort market collection.
-        logger.warning('通知发送失败: channel=%s event=%s error=%s', channel.id, event_key, str(exc))
-        delivery = NotificationDelivery(
-            rule_id=rule.id if rule else None,
-            channel_id=channel.id,
-            event_key=event_key,
-            event_status=event_status,
-            payload_json=payload,
-            delivery_status='failed',
-            error_message=str(exc)[:500],
-            sent_at=timestamp,
-        )
+    if html_body is not None and apprise_target_type(channel) == 'Telegram':
+        payload['message']['body_html'] = format_channel_body(channel, html_body)
+
+    retry_enabled = bool(getattr(config, 'NOTIFICATION_RETRY_ENABLED', True))
+    max_attempts = max(int(getattr(config, 'NOTIFICATION_RETRY_MAX_ATTEMPTS', 5)), 1)
+    immediate_attempts = min(
+        max(int(getattr(config, 'NOTIFICATION_RETRY_IMMEDIATE_ATTEMPTS', 3)), 1),
+        max_attempts,
+    ) if retry_enabled else 1
+    attempt_count = 0
+    last_error = None
+    delivery_status = 'failed'
+    retryable = False
+    while attempt_count < immediate_attempts:
+        attempt_count += 1
+        try:
+            _send_delivery_payload(channel, payload)
+            delivery_status = 'success'
+            break
+        except Exception as exc:  # A notification must never abort market collection.
+            last_error = exc
+            retryable = retry_enabled and _is_retryable_delivery_error(exc)
+            logger.warning(
+                '通知发送失败: channel=%s event=%s attempt=%s error=%s',
+                channel.id, event_key, attempt_count, str(exc),
+            )
+            if not retryable or attempt_count >= immediate_attempts:
+                break
+            time.sleep(_immediate_retry_delay_seconds(attempt_count))
+
+    next_retry_at = None
+    if delivery_status != 'success' and retryable and attempt_count < max_attempts:
+        next_retry_at = now_ms() + _retry_delay_seconds(attempt_count) * 1000
+    delivery = NotificationDelivery(
+        rule_id=rule.id if rule else None,
+        channel_id=channel.id,
+        event_key=event_key,
+        event_status=event_status,
+        payload_json=payload,
+        delivery_status=delivery_status,
+        attempt_count=attempt_count,
+        retryable=retryable and delivery_status != 'success',
+        next_retry_at=next_retry_at,
+        error_message=str(last_error)[:500] if last_error else None,
+        sent_at=timestamp,
+    )
     db.add(delivery)
     return delivery
+
+
+def _update_notified_states(db, state_ids, timestamp):
+    if state_ids:
+        db.execute(update(AlertState).where(AlertState.id.in_(state_ids)).values(
+            last_notified_at=timestamp,
+            updated_at=datetime.now(),
+        ))
+
+
+def retry_failed_notification_deliveries(session=None, limit=None, now=None):
+    """Retry persisted rule deliveries without re-evaluating alert state."""
+    if not config.NOTIFICATIONS_ENABLED:
+        return _notifications_disabled_result()
+    if not getattr(config, 'NOTIFICATION_RETRY_ENABLED', True):
+        return {'status': 'disabled', 'reason': 'notification_retry_disabled', 'retried': 0, 'sent': 0}
+    own_session = session is None
+    db = session or get_session()
+    current_time = int(now if now is not None else now_ms())
+    batch_size = max(int(limit or getattr(config, 'NOTIFICATION_RETRY_BATCH_SIZE', 50)), 1)
+    max_attempts = max(int(getattr(config, 'NOTIFICATION_RETRY_MAX_ATTEMPTS', 5)), 1)
+    retried = sent = failed = 0
+    try:
+        rows = db.query(NotificationDelivery).filter(
+            NotificationDelivery.rule_id.isnot(None),
+            NotificationDelivery.delivery_status == NOTIFICATION_RETRYABLE_STATUS,
+            NotificationDelivery.retryable.is_(True),
+            NotificationDelivery.attempt_count < max_attempts,
+            (
+                NotificationDelivery.next_retry_at.is_(None)
+                | (NotificationDelivery.next_retry_at <= current_time)
+            ),
+        ).order_by(
+            NotificationDelivery.next_retry_at.asc(),
+            NotificationDelivery.id.asc(),
+        ).limit(batch_size).all()
+        for delivery in rows:
+            retried += 1
+            channel = db.get(NotificationChannel, delivery.channel_id)
+            if channel is None or not channel.enabled:
+                delivery.retryable = False
+                delivery.next_retry_at = None
+                delivery.error_message = 'notification channel is missing or disabled'
+                failed += 1
+                continue
+            delivery.attempt_count = int(delivery.attempt_count or 0) + 1
+            delivery.sent_at = current_time
+            try:
+                _send_delivery_payload(channel, delivery.payload_json or {})
+                delivery.delivery_status = 'success'
+                delivery.retryable = False
+                delivery.next_retry_at = None
+                delivery.error_message = None
+                sent += 1
+                context = (delivery.payload_json or {}).get('_delivery_context') or {}
+                _update_notified_states(db, context.get('state_ids') or [], current_time)
+            except Exception as exc:
+                delivery.error_message = str(exc)[:500]
+                delivery.retryable = (
+                    _is_retryable_delivery_error(exc)
+                    and delivery.attempt_count < max_attempts
+                )
+                delivery.next_retry_at = (
+                    current_time + _retry_delay_seconds(delivery.attempt_count) * 1000
+                    if delivery.retryable else None
+                )
+                failed += 1
+                logger.warning(
+                    '通知补偿发送失败: delivery=%s channel=%s attempt=%s error=%s',
+                    delivery.id, delivery.channel_id, delivery.attempt_count, str(exc),
+                )
+        db.commit()
+        return {'status': 'success', 'retried': retried, 'sent': sent, 'failed': failed}
+    except Exception:
+        db.rollback()
+        logger.exception('通知失败投递补偿任务失败')
+        return {'status': 'error', 'retried': retried, 'sent': sent, 'failed': failed}
+    finally:
+        if own_session:
+            db.close()
 
 
 def test_channel(db, channel):
@@ -1075,14 +1209,15 @@ def _observe(
         'title': title,
         'summary': summary,
         'data': values,
+        '_delivery_context': {'state_ids': [state.id]},
     }
     deliveries = [_delivery(db, rule, channel, event_key, event_status, payload, title, summary) for channel in _rule_channels(db, rule.id)]
-    if deliveries:
-        db.execute(update(AlertState).where(AlertState.id == state.id).values(
-            last_notified_at=timestamp,
-            updated_at=datetime.now(),
-        ))
-    return {'event_status': event_status, 'sent': len(deliveries)}
+    if any(delivery.delivery_status == 'success' for delivery in deliveries):
+        _update_notified_states(db, [state.id], timestamp)
+    return {
+        'event_status': event_status,
+        'sent': sum(delivery.delivery_status == 'success' for delivery in deliveries),
+    }
 
 
 def _enabled_rules(db, event_type, rule_id=None):
@@ -1249,6 +1384,8 @@ def _deliver_evaluation_summary(db, rule, checked, events, condition, *, matched
     if rule.event_type == EVENT_COINGLASS_GLOBAL_ASSET:
         payload['matched'] = matched_count
         payload['recovered_count'] = recovered_count
+    state_ids = [event['state'].id for event in events if event.get('state') is not None]
+    payload['_delivery_context'] = {'state_ids': state_ids}
     deliveries = [
         _delivery(
             db, rule, channel, f'rule:{rule.id}|evaluation:{timestamp}', 'summary', payload,
@@ -1256,14 +1393,9 @@ def _deliver_evaluation_summary(db, rule, checked, events, condition, *, matched
         )
         for channel in _rule_channels(db, rule.id)
     ]
-    if deliveries:
-        state_ids = [event['state'].id for event in events if event.get('state') is not None]
-        if state_ids:
-            db.execute(update(AlertState).where(AlertState.id.in_(state_ids)).values(
-                last_notified_at=timestamp,
-                updated_at=datetime.now(),
-            ))
-    return len(deliveries)
+    if any(delivery.delivery_status == 'success' for delivery in deliveries):
+        _update_notified_states(db, state_ids, timestamp)
+    return sum(delivery.delivery_status == 'success' for delivery in deliveries)
 
 
 def _evaluation_metrics(started_at, stages, **extra):
