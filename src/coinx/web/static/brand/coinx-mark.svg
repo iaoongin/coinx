@@ -20,9 +20,10 @@
       <feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_1_2" result="shape"/>
     </filter>
   </defs>
-  <rect x="24" y="24" width="208" height="208" rx="58" fill="#0D0D0D"/>
-  <rect x="28" y="28" width="200" height="200" rx="54" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
-  <g filter="url(#coinx-glow)">
+  <g transform="matrix(1.2307692308 0 0 1.2307692308 -29.53846154 -29.53846154)">
+    <path d="M82 24H174A58 58 0 0 1 232 82V174A58 58 0 0 1 174 232H82A58 58 0 0 1 24 174V82A58 58 0 0 1 82 24Z" fill="#0D0D0D"/>
+    <path d="M82 28H174A54 54 0 0 1 228 82V174A54 54 0 0 1 174 228H82A54 54 0 0 1 28 174V82A54 54 0 0 1 82 28Z" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2"/>
+    <g filter="url(#coinx-glow)">
     <path d="M128 54C168.869 54 202 87.1309 202 128C202 168.869 168.869 202 128 202C87.1309 202 54 168.869 54 128C54 87.1309 87.1309 54 128 54Z" stroke="url(#coinx-ring)" stroke-width="16"/>
     <path d="M87 152L115 124L136 141L170 100" stroke="url(#coinx-line)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M84 96L172 164" stroke="url(#coinx-ring)" stroke-opacity="0.2" stroke-width="8" stroke-linecap="round"/>
@@ -30,5 +31,6 @@
     <circle cx="115" cy="124" r="8" fill="#F4D979"/>
     <circle cx="136" cy="141" r="8" fill="#D4AF37"/>
     <circle cx="170" cy="100" r="8" fill="#FFF2B8"/>
+    </g>
   </g>
 </svg>

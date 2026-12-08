@@ -305,6 +305,17 @@ coinx/
 └─ .env.prod.example
 ```
 
+### 构建 PWA 图标
+
+品牌源文件为 `src/coinx/web/static/brand/coinx-mark.svg`。修改 SVG 后，使用下面的命令重新生成 PWA 所需的 PNG 图标：
+
+```bash
+pip install -r requirements-dev.txt
+python scripts/build_brand_icons.py
+```
+
+默认会生成 `180x180`、`192x192` 和 `512x512` 三个尺寸。需要自定义尺寸时，可以追加 `--sizes` 参数。
+
 ## 当前数据后端
 
 项目当前统一使用 MySQL：

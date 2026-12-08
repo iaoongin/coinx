@@ -16,3 +16,6 @@ isort==5.13.2
 ipython==8.22.0
 ipdb==0.13.13
 
+# 从品牌 SVG 构建 PWA PNG 图标
+cairosvg>=2.7,<3
+
