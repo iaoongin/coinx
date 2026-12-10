@@ -260,10 +260,12 @@ CREATE TABLE IF NOT EXISTS notification_deliveries (
     response_code INT NULL COMMENT '渠道响应状态码',
     error_message VARCHAR(500) NULL COMMENT '投递失败原因',
     sent_at BIGINT NOT NULL COMMENT '投递尝试时间戳（毫秒）',
+    first_failed_at BIGINT NULL COMMENT '首次失败时间戳（毫秒）',
     KEY idx_notification_deliveries_rule (rule_id),
     KEY idx_notification_deliveries_channel (channel_id),
     KEY idx_notification_deliveries_event_key (event_key),
     KEY idx_notification_deliveries_sent_at (sent_at),
+    KEY idx_notification_deliveries_first_failed_at (first_failed_at),
     KEY idx_notification_deliveries_retry (delivery_status, retryable, next_retry_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知发送记录';
 

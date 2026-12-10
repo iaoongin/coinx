@@ -368,6 +368,7 @@ class NotificationDelivery(Base):
     response_code = Column(Integer)
     error_message = Column(String(500))
     sent_at = Column(BigInteger, nullable=False, index=True)
+    first_failed_at = Column(BigInteger, index=True)
 
 
 class AlertEvaluationRun(Base):

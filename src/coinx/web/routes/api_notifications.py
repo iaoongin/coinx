@@ -331,6 +331,7 @@ def _delivery_item(row):
         'next_retry_at': row.next_retry_at,
         'error_message': row.error_message,
         'sent_at': row.sent_at,
+        'first_failed_at': row.first_failed_at,
         'message': payload.get('message'),
     }
 

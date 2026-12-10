@@ -53,7 +53,7 @@
 | `repair_market_history_job` | `scheduled_repair_market_history` | 历史补齐 | `interval`，每 `REPAIR_HISTORY_INTERVAL` 秒 | 按 `REPAIR_HISTORY_SYMBOL_BATCH_SIZE` 分批补市场币种历史缺口，并按记录数或时间增量刷写 | 跟踪币 + 成交额前 N | `klines`（历史 K 线）、`open_interest_hist`（历史持仓量）、`taker_buy_sell_vol`（主动买卖成交量，按交易所能力） | 是 |
 | `update_coins_config_job` | `scheduled_coins_config_update` | 配置刷新 | `cron`，每天 `00:00` | 刷新跟踪币配置 | 币种配置 | 跟踪币配置列表 | 否 |
 | `cleanup_data_job` | `scheduled_cleanup_data` | 数据清理 | `cron`，每天 `00:20` | 清理超过保留期限的行情数据、聪明钱快照和运行日志 | 全部已落库数据 | 行情数据 15 天、聪明钱 15 天、运行日志 15 天 | 否 |
-| `notification_delivery_retry_job` | `scheduled_retry_notification_deliveries` | 通知补偿 | `interval`，每 `NOTIFICATION_RETRY_INTERVAL_SECONDS` 秒 | 补偿发送失败且仍可重试的规则通知 | 已落库的失败规则投递 | 投递状态和尝试次数 | 否 |
+| `notification_delivery_retry_job` | `scheduled_retry_notification_deliveries` | 通知补偿 | `interval`，每 `NOTIFICATION_RETRY_INTERVAL_SECONDS` 秒 | 补偿最近 `NOTIFICATION_RETRY_MAX_AGE_SECONDS` 秒内失败且仍可重试的规则通知 | 已落库的失败规则投递 | 投递状态和尝试次数 | 否 |
 
 ## 启动期补全任务
 

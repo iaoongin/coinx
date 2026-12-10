@@ -1301,6 +1301,39 @@ def test_retry_failed_delivery_stops_at_max_attempts(db_session, monkeypatch):
     assert delivery.next_retry_at is None
 
 
+def test_retry_failed_delivery_ignores_failures_older_than_max_age(db_session, monkeypatch):
+    configure_notifications(monkeypatch)
+    monkeypatch.setattr(config, 'NOTIFICATION_RETRY_MAX_AGE_SECONDS', 60)
+    channel = create_channel(db_session)
+    rule = create_rule(
+        db_session, channel, notifications.EVENT_FUNDING_RATE, 'all_market',
+        {'threshold': 0.001, 'direction': 'absolute'},
+    )
+    db_session.add(NotificationDelivery(
+        rule_id=rule.id, channel_id=channel.id, event_key='rule:test|old',
+        event_status='triggered', payload_json={
+            'message': {'title': '测试', 'body': 'BTCUSDT'},
+        },
+        delivery_status='failed', attempt_count=3, retryable=True,
+        next_retry_at=2_000_000, sent_at=1_000_000,
+        first_failed_at=1_000_000,
+    ))
+    db_session.commit()
+    monkeypatch.setattr(
+        notifications, 'send_apprise',
+        lambda *_args, **_kwargs: pytest.fail('old delivery must not be retried'),
+    )
+
+    result = notifications.retry_failed_notification_deliveries(
+        session=db_session, now=2_000_000, limit=10,
+    )
+
+    assert result == {'status': 'success', 'retried': 0, 'sent': 0, 'failed': 0}
+    delivery = db_session.query(NotificationDelivery).one()
+    assert delivery.delivery_status == 'failed'
+    assert delivery.retryable is True
+
+
 def test_rule_parameter_change_resets_states_without_recovery(db_session, monkeypatch):
     configure_notifications(monkeypatch)
     monkeypatch.setattr('coinx.web.routes.api_notifications.get_session', lambda: db_session)

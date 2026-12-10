@@ -172,12 +172,13 @@ NotificationDelivery（发送记录）
 | `attempt_count` | 已执行的投递尝试次数 |
 | `retryable` | 失败后是否允许补偿重试 |
 | `next_retry_at` | 下一次补偿重试时间 |
+| `first_failed_at` | 首次失败时间；超过补偿时间窗口后不再重试 |
 | `response_code` / `error_message` | 投递结果，错误信息需截断与脱敏 |
 | `sent_at` | 发送时间 |
 
 投递失败先进行有限次数的同步重试；仍失败时保留原始消息载荷，由
 `notification_delivery_retry_job` 按 `next_retry_at` 补偿。只有渠道实际成功后才更新
-`alert_states.last_notified_at`。达到最大次数、渠道被禁用或配置错误时停止补偿，并保留失败记录。
+`alert_states.last_notified_at`。补偿仅处理首次失败时间在最近 30 分钟内的记录；超过时间窗口、达到最大次数、渠道被禁用或配置错误时停止补偿，并保留失败记录。
 
 ## 5. 规则判定与生命周期
 
@@ -289,6 +290,7 @@ NOTIFICATION_RETRY_IMMEDIATE_MAX_BACKOFF_SECONDS=15
 NOTIFICATION_RETRY_BACKOFF_SECONDS=30
 NOTIFICATION_RETRY_MAX_BACKOFF_SECONDS=900
 NOTIFICATION_RETRY_BATCH_SIZE=50
+NOTIFICATION_RETRY_MAX_AGE_SECONDS=1800
 
 # Fernet URL-safe base64 key，只用于加密通知渠道中的 Apprise URL。
 # 生成方式：Fernet.generate_key()；生产环境应放入部署密钥管理系统。

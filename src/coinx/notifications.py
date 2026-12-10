@@ -14,7 +14,7 @@ from html import escape
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import text, update
+from sqlalchemy import func, text, update
 from sqlalchemy.exc import IntegrityError
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -950,6 +950,7 @@ def _delivery(db, rule, channel, event_key, event_status, payload, title, body, 
         next_retry_at=next_retry_at,
         error_message=str(last_error)[:500] if last_error else None,
         sent_at=timestamp,
+        first_failed_at=timestamp if delivery_status == 'failed' else None,
     )
     db.add(delivery)
     return delivery
@@ -974,6 +975,8 @@ def retry_failed_notification_deliveries(session=None, limit=None, now=None):
     current_time = int(now if now is not None else now_ms())
     batch_size = max(int(limit or getattr(config, 'NOTIFICATION_RETRY_BATCH_SIZE', 50)), 1)
     max_attempts = max(int(getattr(config, 'NOTIFICATION_RETRY_MAX_ATTEMPTS', 5)), 1)
+    max_age_seconds = max(int(getattr(config, 'NOTIFICATION_RETRY_MAX_AGE_SECONDS', 1800)), 0)
+    retry_cutoff = current_time - max_age_seconds * 1000
     retried = sent = failed = 0
     try:
         rows = db.query(NotificationDelivery).filter(
@@ -981,6 +984,10 @@ def retry_failed_notification_deliveries(session=None, limit=None, now=None):
             NotificationDelivery.delivery_status == NOTIFICATION_RETRYABLE_STATUS,
             NotificationDelivery.retryable.is_(True),
             NotificationDelivery.attempt_count < max_attempts,
+            func.coalesce(
+                NotificationDelivery.first_failed_at,
+                NotificationDelivery.sent_at,
+            ) >= retry_cutoff,
             (
                 NotificationDelivery.next_retry_at.is_(None)
                 | (NotificationDelivery.next_retry_at <= current_time)

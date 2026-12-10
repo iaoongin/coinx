@@ -100,6 +100,10 @@ def _ensure_notification_delivery_columns(bind=None):
             'next_retry_at',
             "ALTER TABLE notification_deliveries ADD COLUMN next_retry_at BIGINT NULL COMMENT '下次允许重试时间戳（毫秒）' AFTER retryable",
         ),
+        (
+            'first_failed_at',
+            "ALTER TABLE notification_deliveries ADD COLUMN first_failed_at BIGINT NULL COMMENT '首次失败时间戳（毫秒）' AFTER sent_at",
+        ),
     ]
     with bind.begin() as connection:
         for name, statement in additions:
@@ -112,6 +116,12 @@ def _ensure_notification_delivery_columns(bind=None):
                 'ADD INDEX idx_notification_deliveries_retry '
                 '(delivery_status, retryable, next_retry_at)'
             ))
+        if 'idx_notification_deliveries_first_failed_at' not in indexes:
+            connection.execute(text(
+                'ALTER TABLE notification_deliveries '
+                'ADD INDEX idx_notification_deliveries_first_failed_at '
+                '(first_failed_at)'
+            ))
         connection.execute(text(
             "UPDATE notification_deliveries "
             "SET attempt_count = COALESCE(attempt_count, 1), "
@@ -119,6 +129,11 @@ def _ensure_notification_delivery_columns(bind=None):
             "next_retry_at = CASE WHEN delivery_status = 'failed' AND retryable = TRUE "
             "THEN COALESCE(next_retry_at, sent_at) ELSE next_retry_at END "
             "WHERE delivery_status = 'failed'"
+        ))
+        connection.execute(text(
+            "UPDATE notification_deliveries "
+            "SET first_failed_at = sent_at "
+            "WHERE delivery_status = 'failed' AND first_failed_at IS NULL"
         ))
 
 def get_session():
