@@ -72,6 +72,9 @@ def test_normalize_row_preserves_percentage_point_fields():
         'h24OiChangePercent': -5.63,
         'h24PriceChangePercent': -4.25,
         'avgFundingRateByOi': 0.0044,
+        'binanceAccountLsRadio': 1.788,
+        'binanceTopAccountLsRadio': 2.066,
+        'binanceTopPositionLsRadio': 1.597,
         'h24VolChangePercent': -25.86,
     }, 1000)
 
@@ -81,4 +84,7 @@ def test_normalize_row_preserves_percentage_point_fields():
     assert normalized['h24_oi_change'] == pytest.approx(-5.63)
     assert normalized['h24_price_change'] == pytest.approx(-4.25)
     assert normalized['avg_funding_rate'] == pytest.approx(0.0044)
+    assert normalized['binance_account_long_short_ratio'] == pytest.approx(1.788)
+    assert normalized['binance_top_account_long_short_ratio'] == pytest.approx(2.066)
+    assert normalized['binance_top_position_long_short_ratio'] == pytest.approx(1.597)
     assert normalized['h24_volume_change'] == pytest.approx(-25.86)

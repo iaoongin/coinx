@@ -32,7 +32,14 @@ def test_global_assets_page_renders_default_filter_controls():
     assert 'id="asset-min-h1-oi"' in page
     assert 'id="asset-min-h4-oi"' in page
     assert 'id="asset-min-h24-oi"' in page
+    assert 'id="asset-min-account-ls"' in page
+    assert 'id="asset-min-top-account-ls"' in page
+    assert 'id="asset-min-top-position-ls"' in page
     assert 'value="oi_market_cap_ratio"' in page
+    assert 'binance_account_long_short_ratio' in page
+    assert 'binance_top_account_long_short_ratio' in page
+    assert 'binance_top_position_long_short_ratio' in page
+    assert 'Binance账户多空比' in page
     assert '暂无符合当前筛选条件的数据' in page
     assert 'min_h1_oi_change: null' in page
     assert 'min_h4_oi_change: null' in page
@@ -65,6 +72,9 @@ def test_global_assets_api_uses_configured_default_filters(monkeypatch):
         'min_h1_oi_change': config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_H1_OI_CHANGE,
         'min_h4_oi_change': config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_H4_OI_CHANGE,
         'min_h24_oi_change': config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_H24_OI_CHANGE,
+        'min_account_long_short_ratio': config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_ACCOUNT_LONG_SHORT_RATIO,
+        'min_top_account_long_short_ratio': config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_TOP_ACCOUNT_LONG_SHORT_RATIO,
+        'min_top_position_long_short_ratio': config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_TOP_POSITION_LONG_SHORT_RATIO,
     }
 
 
@@ -84,6 +94,8 @@ def test_global_assets_api_passes_explicit_filters(monkeypatch):
         '/api/global-assets?page=2&page_size=10&sort_by=oi_market_cap_ratio'
         '&min_market_cap=5000000&min_oi_market_cap_ratio=0.8'
         '&min_h1_oi_change=6&min_h4_oi_change=11&min_h24_oi_change=21'
+        '&min_account_long_short_ratio=1.1&min_top_account_long_short_ratio=1.2'
+        '&min_top_position_long_short_ratio=1.3'
     )
 
     assert response.status_code == 200
@@ -94,6 +106,9 @@ def test_global_assets_api_passes_explicit_filters(monkeypatch):
     assert calls['min_h1_oi_change'] == 6
     assert calls['min_h4_oi_change'] == 11
     assert calls['min_h24_oi_change'] == 21
+    assert calls['min_account_long_short_ratio'] == 1.1
+    assert calls['min_top_account_long_short_ratio'] == 1.2
+    assert calls['min_top_position_long_short_ratio'] == 1.3
 
 
 def test_global_assets_api_treats_blank_filters_as_unset(monkeypatch):
@@ -111,6 +126,8 @@ def test_global_assets_api_treats_blank_filters_as_unset(monkeypatch):
     response = _client().get(
         '/api/global-assets?min_market_cap=&min_oi_market_cap_ratio='
         '&min_h1_oi_change=&min_h4_oi_change=&min_h24_oi_change='
+        '&min_account_long_short_ratio=&min_top_account_long_short_ratio='
+        '&min_top_position_long_short_ratio='
     )
 
     assert response.status_code == 200
@@ -119,3 +136,6 @@ def test_global_assets_api_treats_blank_filters_as_unset(monkeypatch):
     assert calls['min_h1_oi_change'] is None
     assert calls['min_h4_oi_change'] is None
     assert calls['min_h24_oi_change'] is None
+    assert calls['min_account_long_short_ratio'] is None
+    assert calls['min_top_account_long_short_ratio'] is None
+    assert calls['min_top_position_long_short_ratio'] is None

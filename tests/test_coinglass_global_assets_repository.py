@@ -25,6 +25,9 @@ def _row(symbol, snapshot_time, **values):
         'price': values.get('price', 10),
         'h24_liquidation': values.get('h24_liquidation', 5),
         'h24_price_change': values.get('h24_price_change', 1),
+        'binance_account_long_short_ratio': values.get('binance_account_long_short_ratio', None),
+        'binance_top_account_long_short_ratio': values.get('binance_top_account_long_short_ratio', None),
+        'binance_top_position_long_short_ratio': values.get('binance_top_position_long_short_ratio', None),
         'h24_oi_change': values.get('h24_oi_change', 2),
     }
 
@@ -48,6 +51,21 @@ def test_save_and_load_global_asset_snapshot_page(db_session):
     assert result['data'][0]['symbol'] == 'BTC'
     assert result['stats']['market_cap'] == 3000
     assert result['snapshots'] == [2000, 1000]
+
+
+def test_global_asset_snapshot_persists_binance_account_long_short_ratio(db_session):
+    save_global_assets([_row(
+        'BTC', 2000,
+        binance_account_long_short_ratio=1.788,
+        binance_top_account_long_short_ratio=2.066,
+        binance_top_position_long_short_ratio=1.597,
+    )], session=db_session)
+
+    result = load_global_assets_page(snapshot_time=2000, page_size=10, session=db_session)
+
+    assert result['data'][0]['binance_account_long_short_ratio'] == pytest.approx(1.788)
+    assert result['data'][0]['binance_top_account_long_short_ratio'] == pytest.approx(2.066)
+    assert result['data'][0]['binance_top_position_long_short_ratio'] == pytest.approx(1.597)
 
 
 def test_global_asset_history_is_latest_first(db_session):
@@ -79,6 +97,35 @@ def test_global_asset_page_applies_strict_default_filter_values(db_session):
         min_h1_oi_change=5,
         min_h4_oi_change=10,
         min_h24_oi_change=20,
+        session=db_session,
+    )
+
+    assert result['total_count'] == 1
+    assert result['data'][0]['symbol'] == 'MATCH'
+
+
+def test_global_asset_page_filters_by_long_short_ratios(db_session):
+    save_global_assets([
+        _row(
+            'MATCH', 2000,
+            binance_account_long_short_ratio=1.1,
+            binance_top_account_long_short_ratio=1.2,
+            binance_top_position_long_short_ratio=1.3,
+        ),
+        _row(
+            'BOUNDARY', 2000,
+            binance_account_long_short_ratio=1,
+            binance_top_account_long_short_ratio=1.2,
+            binance_top_position_long_short_ratio=1.3,
+        ),
+    ], session=db_session)
+
+    result = load_global_assets_page(
+        snapshot_time=2000,
+        page_size=10,
+        min_account_long_short_ratio=1,
+        min_top_account_long_short_ratio=1.1,
+        min_top_position_long_short_ratio=1.2,
         session=db_session,
     )
 

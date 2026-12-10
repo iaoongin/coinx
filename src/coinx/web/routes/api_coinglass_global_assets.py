@@ -59,6 +59,18 @@ def get_global_assets():
             min_h24_oi_change=_get_float_filter(
                 'min_h24_oi_change', config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_H24_OI_CHANGE,
             ),
+            min_account_long_short_ratio=_get_float_filter(
+                'min_account_long_short_ratio',
+                config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_ACCOUNT_LONG_SHORT_RATIO,
+            ),
+            min_top_account_long_short_ratio=_get_float_filter(
+                'min_top_account_long_short_ratio',
+                config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_TOP_ACCOUNT_LONG_SHORT_RATIO,
+            ),
+            min_top_position_long_short_ratio=_get_float_filter(
+                'min_top_position_long_short_ratio',
+                config.COINGLASS_GLOBAL_ASSETS_DEFAULT_MIN_TOP_POSITION_LONG_SHORT_RATIO,
+            ),
         )
         return jsonify({'status': 'success', 'message': 'global assets loaded', **result})
     except ValueError as exc:

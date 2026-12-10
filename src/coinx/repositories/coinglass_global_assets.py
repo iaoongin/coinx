@@ -19,8 +19,9 @@ from coinx.utils import logger
 ASSET_COLUMNS = (
     'symbol', 'snapshot_time', 'oi_market_cap_ratio', 'h1_oi_change',
     'h4_oi_change', 'h24_oi_change', 'market_cap', 'open_interest', 'price',
-    'h24_price_change', 'avg_funding_rate', 'h24_volume', 'h24_volume_change',
-    'h24_liquidation', 'created_at',
+    'h24_price_change', 'avg_funding_rate', 'binance_account_long_short_ratio',
+    'binance_top_account_long_short_ratio', 'binance_top_position_long_short_ratio',
+    'h24_volume', 'h24_volume_change', 'h24_liquidation', 'created_at',
 )
 NUMERIC_COLUMNS = ASSET_COLUMNS[2:-1]
 DISPLAY_COLUMNS = ('symbol', 'snapshot_time') + NUMERIC_COLUMNS
@@ -144,6 +145,9 @@ def load_global_assets_page(
     min_h1_oi_change: Optional[float] = None,
     min_h4_oi_change: Optional[float] = None,
     min_h24_oi_change: Optional[float] = None,
+    min_account_long_short_ratio: Optional[float] = None,
+    min_top_account_long_short_ratio: Optional[float] = None,
+    min_top_position_long_short_ratio: Optional[float] = None,
     session=None,
 ) -> dict[str, Any]:
     own_session = session is None
@@ -172,6 +176,9 @@ def load_global_assets_page(
             (MarketCoinglassGlobalAsset.h1_oi_change, min_h1_oi_change),
             (MarketCoinglassGlobalAsset.h4_oi_change, min_h4_oi_change),
             (MarketCoinglassGlobalAsset.h24_oi_change, min_h24_oi_change),
+            (MarketCoinglassGlobalAsset.binance_account_long_short_ratio, min_account_long_short_ratio),
+            (MarketCoinglassGlobalAsset.binance_top_account_long_short_ratio, min_top_account_long_short_ratio),
+            (MarketCoinglassGlobalAsset.binance_top_position_long_short_ratio, min_top_position_long_short_ratio),
         )
         for column, threshold in filters:
             if threshold is not None:
