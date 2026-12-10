@@ -78,7 +78,10 @@ def test_coinglass_summary_includes_current_counts_and_asset_details(db_session,
     db_session.commit()
     asset = {'snapshot_time': 1000, 'oi_market_cap_ratio': 1.11, 'h4_oi_change': 268.98,
              'h24_oi_change': 465.39, 'price': 0.04002, 'h24_price_change': 12.34,
-             'open_interest': 20_850_000, 'market_cap': 18_850_000}
+             'open_interest': 20_850_000, 'market_cap': 18_850_000,
+             'avg_funding_rate': 0.0044, 'binance_account_long_short_ratio': 1.234,
+             'binance_top_account_long_short_ratio': 1.567,
+             'binance_top_position_long_short_ratio': 1.678}
     assets = {'BTC': dict(asset), 'ETH': dict(asset)}
     monkeypatch.setattr(notifications, 'load_latest_global_assets', lambda **kwargs: assets)
 
@@ -96,11 +99,12 @@ def test_coinglass_summary_includes_current_counts_and_asset_details(db_session,
     assert '1. SHELL\n持仓/市值' in body
     assert 'SHELL\n持仓/市值  ： 1.11\n持仓（4h） ： +268.98%\n持仓（24h）： +465.39%' in body
     assert '价格       ： $0.04002\n价格（24h）： +12.34%\n持仓       ： $20.85M\n市值       ： $18.85M' in body
+    assert '资金费率   ： +0.0044%\n多空比（账户/大户账户/大户持仓）: 1.234 / 1.567 / 1.678' in body
     assert '本轮恢复 · 1 个\nETH' in body
     assert '恢复项：持仓（4h）当前 +0.00%' in body
     assert '恢复判据：持仓（4h）已不再满足 ≥ +5.00%' in body
     assert '触发值：持仓（4h） +268.98%' in body
-    assert '当前快照：持仓/市值 1.11 · 价格 $0.04002 · 价格（24h） +12.34% · 持仓 $20.85M · 市值 $18.85M' in body
+    assert '当前快照：持仓/市值 1.11 · 价格 $0.04002 · 价格（24h） +12.34% · 持仓 $20.85M · 市值 $18.85M · 资金费率 +0.0044% · 多空比（账户/大户账户/大户持仓）: 1.234 / 1.567 / 1.678' in body
     assert '筛选条件：持仓/市值 ≥ 0.6 且 持仓（4h） ≥ 5% 且 持仓（24h） ≥ 30%' in body
     assert '本轮：检查 3 · 当前异常 2 · 新触发 1 · 恢复 1' in body
     assert body.rstrip().endswith('推送时间：1970-01-01 08:05:01 ⚠')
@@ -199,6 +203,11 @@ def test_coinglass_message_formats_missing_and_selected_metrics():
     assert '价格（24h）： +20.00%' in price_text
     assert '持仓/市值  ： --' in price_text
     assert notifications._format_coinglass_asset_value('oi_market_cap_ratio', 0.6001) == '0.6001'
+    assert notifications._format_coinglass_long_short_ratios({
+        'binance_account_long_short_ratio': 1.2345,
+        'binance_top_account_long_short_ratio': None,
+        'binance_top_position_long_short_ratio': 1.6789,
+    }) == '多空比（账户/大户账户/大户持仓）: 1.234 / -- / 1.679'
     assert notifications._format_coinglass_conditions([
         {'metric': 'market_cap', 'direction': 'positive', 'threshold': 123456789.12},
     ], 'all') == '筛选条件：市值 ≥ 123456789.12'

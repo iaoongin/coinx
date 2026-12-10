@@ -67,6 +67,11 @@ COINGLASS_METRIC_LABELS = {
     'h24_volume': '成交额（24h）', 'h24_volume_change': '成交额变化（24h）',
     'h24_liquidation': '爆仓（24h）',
 }
+COINGLASS_LONG_SHORT_FIELDS = (
+    'binance_account_long_short_ratio',
+    'binance_top_account_long_short_ratio',
+    'binance_top_position_long_short_ratio',
+)
 COINGLASS_PERCENT_METRICS = {
     'h1_oi_change', 'h4_oi_change', 'h24_oi_change', 'h24_price_change',
     'avg_funding_rate', 'h24_volume_change',
@@ -1574,10 +1579,18 @@ def _format_coinglass_asset_value(metric, value):
     return _format_coinglass_metric(metric, value)
 
 
+def _format_coinglass_long_short_ratios(row):
+    values = ' / '.join(
+        '--' if row.get(field) is None else f'{float(row[field]):.3f}'
+        for field in COINGLASS_LONG_SHORT_FIELDS
+    )
+    return f'多空比（账户/大户账户/大户持仓）: {values}'
+
+
 def _format_coinglass_asset(symbol, row, conditions):
     fields = [
         'oi_market_cap_ratio', 'h4_oi_change', 'h24_oi_change', 'price',
-        'h24_price_change', 'open_interest', 'market_cap',
+        'h24_price_change', 'open_interest', 'market_cap', 'avg_funding_rate',
     ]
     fields.extend(
         metric for metric in dict.fromkeys(item['metric'] for item in conditions)
@@ -1589,7 +1602,7 @@ def _format_coinglass_asset(symbol, row, conditions):
     return '\n'.join([symbol] + [
         f'{label}{" " * (max_width - width)}： {_format_coinglass_asset_value(metric, row.get(metric))}'
         for metric, label, width in zip(fields, labels, widths)
-    ])
+    ] + [_format_coinglass_long_short_ratios(row)])
 
 
 def _format_coinglass_condition_label(condition):
@@ -1615,9 +1628,14 @@ def _format_coinglass_recovery_value(metric, value, direction):
 
 def _format_coinglass_snapshot(row):
     fields = ('oi_market_cap_ratio', 'price', 'h24_price_change', 'open_interest', 'market_cap')
-    return '当前快照：' + ' · '.join(
+    snapshot = ' · '.join(
         f'{COINGLASS_METRIC_LABELS[field]} {_format_coinglass_asset_value(field, row.get(field))}'
         for field in fields
+    )
+    funding_rate = _format_coinglass_asset_value('avg_funding_rate', row.get('avg_funding_rate'))
+    return (
+        f'当前快照：{snapshot} · 资金费率 {funding_rate}'
+        f' · {_format_coinglass_long_short_ratios(row)}'
     )
 
 
