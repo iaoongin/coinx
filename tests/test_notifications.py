@@ -99,12 +99,12 @@ def test_coinglass_summary_includes_current_counts_and_asset_details(db_session,
     assert '1. SHELL\n持仓/市值' in body
     assert 'SHELL\n持仓/市值  ： 1.11\n持仓（4h） ： +268.98%\n持仓（24h）： +465.39%' in body
     assert '价格       ： $0.04002\n价格（24h）： +12.34%\n持仓       ： $20.85M\n市值       ： $18.85M' in body
-    assert '资金费率   ： +0.0044%\n多空比（账户/大户账户/大户持仓）: 1.234 / 1.567 / 1.678' in body
+    assert '资金费率   ： +0.0044%\n账户多空比：1.234\n大户账户多空比：1.567\n大户持仓多空比：1.678' in body
     assert '本轮恢复 · 1 个\nETH' in body
     assert '恢复项：持仓（4h）当前 +0.00%' in body
     assert '恢复判据：持仓（4h）已不再满足 ≥ +5.00%' in body
     assert '触发值：持仓（4h） +268.98%' in body
-    assert '当前快照：持仓/市值 1.11 · 价格 $0.04002 · 价格（24h） +12.34% · 持仓 $20.85M · 市值 $18.85M · 资金费率 +0.0044% · 多空比（账户/大户账户/大户持仓）: 1.234 / 1.567 / 1.678' in body
+    assert '当前快照：持仓/市值 1.11 · 价格 $0.04002 · 价格（24h） +12.34% · 持仓 $20.85M · 市值 $18.85M · 资金费率 +0.0044% · 账户多空比：1.234\n大户账户多空比：1.567\n大户持仓多空比：1.678' in body
     assert '筛选条件：持仓/市值 ≥ 0.6 且 持仓（4h） ≥ 5% 且 持仓（24h） ≥ 30%' in body
     assert '本轮：检查 3 · 当前异常 2 · 新触发 1 · 恢复 1' in body
     assert body.rstrip().endswith('推送时间：1970-01-01 08:05:01 ⚠')
@@ -207,7 +207,7 @@ def test_coinglass_message_formats_missing_and_selected_metrics():
         'binance_account_long_short_ratio': 1.2345,
         'binance_top_account_long_short_ratio': None,
         'binance_top_position_long_short_ratio': 1.6789,
-    }) == '多空比（账户/大户账户/大户持仓）: 1.234 / -- / 1.679'
+    }) == '账户多空比：1.234\n大户账户多空比：--\n大户持仓多空比：1.679'
     assert notifications._format_coinglass_conditions([
         {'metric': 'market_cap', 'direction': 'positive', 'threshold': 123456789.12},
     ], 'all') == '筛选条件：市值 ≥ 123456789.12'

@@ -1580,11 +1580,11 @@ def _format_coinglass_asset_value(metric, value):
 
 
 def _format_coinglass_long_short_ratios(row):
-    values = ' / '.join(
-        '--' if row.get(field) is None else f'{float(row[field]):.3f}'
-        for field in COINGLASS_LONG_SHORT_FIELDS
+    labels = ('账户多空比', '大户账户多空比', '大户持仓多空比')
+    return '\n'.join(
+        f'{label}：{"--" if row.get(field) is None else f"{float(row[field]):.3f}"}'
+        for label, field in zip(labels, COINGLASS_LONG_SHORT_FIELDS)
     )
-    return f'多空比（账户/大户账户/大户持仓）: {values}'
 
 
 def _format_coinglass_asset(symbol, row, conditions):
