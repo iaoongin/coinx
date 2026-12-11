@@ -230,12 +230,18 @@ def test_coinglass_telegram_bolds_assets_and_escapes_html(db_session, monkeypatc
     ) == 1
     args, kwargs = sent[0]
     assert kwargs == {'body_format': 'html'}
-    assert '<b>A&lt;&amp;</b>\n<code>价格：$1</code>' in args[2]
-    assert '<b>B&amp;</b> 当前 1 · 之前 2' in args[2]
+    assert '<a href="bnc://app.binance.com/markets/marketsDetail?at=futures&amp;symbol=A%3C%26USDT"><b>A&lt;&amp;</b></a>\n<code>价格：$1</code>' in args[2]
+    assert '<a href="bnc://app.binance.com/markets/marketsDetail?at=futures&amp;symbol=B%26USDT"><b>B&amp;</b></a> 当前 1 · 之前 2' in args[2]
     assert '筛选条件：价格 ≥ 1' in args[2]
     delivery = db_session.query(NotificationDelivery).one()
     assert 'A<&\n价格：$1' in delivery.payload_json['message']['body']
     assert delivery.payload_json['message']['body_html'] == args[2]
+
+
+def test_coinglass_telegram_symbol_link_keeps_display_name():
+    assert notifications._format_coinglass_telegram_symbol('BTC') == (
+        '<a href="bnc://app.binance.com/markets/marketsDetail?at=futures&amp;symbol=BTCUSDT">BTC</a>'
+    )
 
 
 def test_coinglass_non_telegram_keeps_plain_text(db_session, monkeypatch):
@@ -252,6 +258,7 @@ def test_coinglass_non_telegram_keeps_plain_text(db_session, monkeypatch):
     )
     args, kwargs = sent[0]
     assert 'BTC\n价格：$1' in args[2]
+    assert 'bnc://' not in args[2]
     assert '<b>' not in args[2]
     assert kwargs == {}
 

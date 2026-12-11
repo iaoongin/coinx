@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from html import escape
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, text, update
@@ -1321,25 +1321,33 @@ def _deliver_evaluation_summary(db, rule, checked, events, condition, *, matched
         if triggered:
             symbols = '、'.join(event['symbol'] for event in triggered_events)
             sections.append(f'异常币种：{symbols}')
-            html_sections.append(f'异常币种：{escape(symbols)}')
+            html_symbols = '、'.join(
+                _format_coinglass_telegram_symbol(event['symbol'])
+                for event in triggered_events
+            )
+            html_sections.append(f'异常币种：{html_symbols}')
             sections.append('\n'.join(triggered))
         for index, event in enumerate(triggered_events, start=1):
             symbol, separator, details = event['triggered'].partition('\n')
             details = _format_coinglass_telegram_details(details)
+            html_symbol = _format_coinglass_telegram_symbol(symbol, bold=True)
             if len(triggered_events) == 1:
                 html_sections.append(
-                    f'<b>{escape(symbol)}</b>{separator}{details}'
+                    f'{html_symbol}{separator}{details}'
                 )
             else:
                 html_sections.append(
-                    f'{index}. <b>{escape(symbol)}</b>{separator}{details}'
+                    f'{index}. {html_symbol}{separator}{details}'
                 )
         if recovered:
             sections.append(f'本轮恢复 · {len(recovered)} 个\n' + '\n'.join(recovered))
             html_recoveries = []
             for event in recovered_events:
                 symbol = event['symbol']
-                html_recoveries.append(f'<b>{escape(symbol)}</b>{escape(event["recovered"][len(symbol):])}')
+                html_recoveries.append(
+                    f'{_format_coinglass_telegram_symbol(symbol, bold=True)}'
+                    f'{escape(event["recovered"][len(symbol):])}'
+                )
             html_sections.append(f'本轮恢复 · {len(recovered)} 个\n' + '\n'.join(html_recoveries))
         sections.append(condition)
         sections.append(
@@ -1584,6 +1592,28 @@ def _format_coinglass_long_short_ratios(row):
     return '\n'.join(
         f'{label}：{"--" if row.get(field) is None else f"{float(row[field]):.3f}"}'
         for label, field in zip(labels, COINGLASS_LONG_SHORT_FIELDS)
+    )
+
+
+def _coinglass_binance_symbol(symbol):
+    normalized = str(symbol or '').strip().upper()
+    return normalized if normalized.endswith('USDT') else f'{normalized}USDT'
+
+
+def _coinglass_binance_market_url(symbol):
+    return (
+        f'{config.BINANCE_APP_MARKET_URL_PREFIX}'
+        f'{quote(_coinglass_binance_symbol(symbol), safe="")}'
+    )
+
+
+def _format_coinglass_telegram_symbol(symbol, *, bold=False):
+    display_symbol = escape(str(symbol or ''))
+    if bold:
+        display_symbol = f'<b>{display_symbol}</b>'
+    return (
+        f'<a href="{escape(_coinglass_binance_market_url(symbol), quote=True)}">'
+        f'{display_symbol}</a>'
     )
 
 

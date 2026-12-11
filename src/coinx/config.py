@@ -251,6 +251,11 @@ else:
     DATABASE_URI = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset={DB_CHARSET}"
 
 BINANCE_BASE_URL = get_env('BINANCE_BASE_URL', 'https://fapi.binance.com')
+# Binance App futures market deep-link prefix used in notification messages.
+BINANCE_APP_MARKET_URL_PREFIX = get_env(
+    'BINANCE_APP_MARKET_URL_PREFIX',
+    'bnc://app.binance.com/markets/marketsDetail?at=futures&symbol=',
+)
 # Binance website BAPI base URL; separate from the Futures REST API host above.
 BINANCE_WEB_BASE_URL = get_env('BINANCE_WEB_BASE_URL')
 if not BINANCE_WEB_BASE_URL:
