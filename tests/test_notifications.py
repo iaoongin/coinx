@@ -1189,6 +1189,52 @@ def test_channel_test_api_returns_delivery_error(db_session, monkeypatch):
     assert payload['data']['error_message'] == 'Telegram request timed out'
 
 
+def test_channel_test_api_accepts_custom_telegram_html(db_session, monkeypatch):
+    configure_notifications(monkeypatch)
+    monkeypatch.setattr('coinx.web.routes.api_notifications.get_session', lambda: db_session)
+    monkeypatch.setattr(notifications, 'apprise_target_type', lambda _: 'Telegram')
+    channel = create_channel(db_session)
+    sent = []
+    monkeypatch.setattr(notifications, 'send_apprise', lambda *args, **kwargs: sent.append((args, kwargs)))
+    app = Flask(__name__)
+    app.register_blueprint(api_notifications_bp)
+
+    response = app.test_client().post(
+        f'/api/notification-channels/{channel.id}/test',
+        json={
+            'title': '链路测试',
+            'body': '<a href="bnc://app.binance.com/markets/marketsDetail?at=futures&amp;symbol=BTCUSDT">BTC</a>',
+            'body_format': 'html',
+        },
+    )
+
+    assert response.status_code == 200
+    assert sent[0][1] == {'body_format': 'html'}
+    assert sent[0][0][2] == '<a href="bnc://app.binance.com/markets/marketsDetail?at=futures&amp;symbol=BTCUSDT">BTC</a>'
+    delivery = db_session.query(NotificationDelivery).one()
+    assert delivery.payload_json['message']['title'] == '链路测试'
+    assert delivery.payload_json['message']['body_html'] == sent[0][0][2]
+    assert db_session.query(AlertState).count() == 0
+
+
+def test_channel_test_api_rejects_html_for_non_telegram(db_session, monkeypatch):
+    configure_notifications(monkeypatch)
+    monkeypatch.setattr('coinx.web.routes.api_notifications.get_session', lambda: db_session)
+    monkeypatch.setattr(notifications, 'apprise_target_type', lambda _: 'Bark')
+    channel = create_channel(db_session)
+    app = Flask(__name__)
+    app.register_blueprint(api_notifications_bp)
+
+    response = app.test_client().post(
+        f'/api/notification-channels/{channel.id}/test',
+        json={'body': '<b>BTC</b>', 'body_format': 'html'},
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()['message'] == 'HTML test messages require a Telegram channel'
+    assert db_session.query(NotificationDelivery).count() == 0
+
+
 def test_delivery_retries_immediately_before_recording_success(db_session, monkeypatch):
     configure_notifications(monkeypatch)
     monkeypatch.setattr(config, 'NOTIFICATION_RETRY_IMMEDIATE_ATTEMPTS', 3)
@@ -1565,5 +1611,9 @@ def test_notification_management_page_renders():
     assert '编辑通知渠道' in body
     assert '更新 URL' not in body
     assert 'matchAppriseTemplate' in body
+    assert '发送测试消息' in body
+    assert 'openTestModal' in body
+    assert 'body_format' in body
+    assert 'showTestModal = false' in body
     assert 'const loadChannels' in body
     assert 'Promise.allSettled' in body

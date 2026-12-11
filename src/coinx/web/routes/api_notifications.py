@@ -192,7 +192,14 @@ def test_notification_channel(channel_id):
             return _error('channel not found', 404)
         if not channel.enabled:
             return _error('channel is disabled', 409)
-        delivery = test_channel(db, channel)
+        data = request.get_json(silent=True) or {}
+        delivery = test_channel(
+            db,
+            channel,
+            title=data.get('title'),
+            body=data.get('body'),
+            body_format=data.get('body_format', 'text'),
+        )
         db.commit()
         status = 'success' if delivery.delivery_status == 'success' else 'error'
         code = 200 if status == 'success' else 502
@@ -206,6 +213,9 @@ def test_notification_channel(channel_id):
         if delivery.error_message:
             response['message'] = f'测试发送失败：{delivery.error_message}'
         return jsonify(response), code
+    except NotificationConfigError as exc:
+        db.rollback()
+        return _error(str(exc))
     finally:
         db.close()
 

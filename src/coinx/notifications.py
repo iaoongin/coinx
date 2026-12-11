@@ -1047,9 +1047,33 @@ def retry_failed_notification_deliveries(session=None, limit=None, now=None):
             db.close()
 
 
-def test_channel(db, channel):
-    payload = {'kind': 'channel_test', 'channel_name': channel.name}
-    return _delivery(db, None, channel, f'channel:{channel.id}|test', 'test', payload, 'CoinX 渠道测试', 'CoinX 通知渠道配置测试成功。')
+def test_channel(
+    db,
+    channel,
+    title=None,
+    body=None,
+    body_format='text',
+):
+    title = 'CoinX 渠道测试' if title is None else title
+    body = 'CoinX 通知渠道配置测试成功。' if body is None else body
+    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
+        raise NotificationConfigError('invalid test message title')
+    if not isinstance(body, str) or not body or len(body) > 10000:
+        raise NotificationConfigError('invalid test message body')
+    body_format = 'text' if body_format is None else body_format
+    if not isinstance(body_format, str) or body_format not in {'text', 'html'}:
+        raise NotificationConfigError('invalid test message format')
+    if body_format == 'html' and apprise_target_type(channel) != 'Telegram':
+        raise NotificationConfigError('HTML test messages require a Telegram channel')
+    payload = {
+        'kind': 'channel_test',
+        'channel_name': channel.name,
+        'body_format': body_format,
+    }
+    return _delivery(
+        db, None, channel, f'channel:{channel.id}|test', 'test', payload,
+        title.strip(), body, html_body=body if body_format == 'html' else None,
+    )
 
 
 def _insert_alert_states_ignore_conflicts(db, records):

@@ -308,7 +308,7 @@ NOTIFICATION_ENCRYPTION_KEY=
 | `GET` | `/api/notification-channels/<id>/url` | 已登录用户打开编辑表单时读取当前 Apprise URL；仅用于回显，不出现在渠道列表响应 |
 | `GET/POST` | `/api/alert-rules` | 查询与新增规则；请求体中的 `channel_ids` 指定已启用渠道 |
 | `PATCH/DELETE` | `/api/alert-rules/<id>` | 更新、启停、渠道选择和删除规则 |
-| `POST` | `/api/notification-channels/<id>/test` | 向单个渠道发送测试消息，不改变任何规则或告警状态 |
+| `POST` | `/api/notification-channels/<id>/test` | 向单个渠道发送测试消息，不改变任何规则或告警状态；可选提交 `title`、`body` 和 `body_format`（`text` / Telegram `html`）自定义内容 |
 | `POST` | `/api/alert-rules/<id>/evaluate` | 用当前已落库数据立即评估规则，遵循正常状态机、冷却和去重 |
 | `GET` | `/api/notification-deliveries` | 按规则、渠道、状态和时间查询发送记录 |
 | `GET` | `/api/alert-states` | 查询当前异常、待确认和恢复状态 |
